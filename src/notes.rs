@@ -326,7 +326,11 @@ pub fn format_note(note: &(usize, String), colors: bool, padding: usize, indent:
         }
     }
 
-    let term_width = termion::terminal_size().map(|(w, _)| w as usize).unwrap_or(80);
+    let term_width = termion::terminal_size()
+        .ok()
+        .map(|(w, _)| w as usize)
+        .filter(|&w| w > 0)
+        .unwrap_or(80);
     let prefix_len = note.0.to_string().len() + pad.len() + 5;
     let n = term_width.saturating_sub(prefix_len).max(10);
     let txt = textwrap::fill(&note.1, min(50, n));
