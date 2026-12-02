@@ -286,4 +286,16 @@ mod tests {
         assert_eq!(cli.page_size.as_deref(), Some("15"));
         assert_eq!(cli.color_1.as_deref(), Some("10,20,30"));
     }
+
+    #[test]
+    fn example_test_config_toml_parses() {
+        let text = include_str!("../test_config.toml");
+        let cfg: SettingsArgs = toml::from_str(text).expect("test_config.toml should parse");
+        assert_eq!(cfg.page_size.as_deref(), Some("15"));
+        assert_eq!(cfg.row_space.as_deref(), Some("false"));
+        assert_eq!(cfg.color_1.as_deref(), Some("106,37,65"));
+        assert_eq!(cfg.color_2.as_deref(), Some("205,236,241"));
+        assert_eq!(cfg.color_3.as_deref(), Some("253,47,209"));
+        assert_eq!(cfg.use_colors.as_deref(), Some("true"));
+    }
 }

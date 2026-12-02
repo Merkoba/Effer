@@ -873,4 +873,29 @@ mod tests {
         update_notes_statics(s!());
         assert_eq!(g_get_notes_length(), 0);
     }
+
+    #[test]
+    fn fix_last_edit_after_move_tracks_positions() {
+        // Moving range [2..=3] down to 5 when last_edit is inside range (2 -> 4)
+        g_set_last_edit(2);
+        fix_last_edit_after_move(2, 3, 5);
+        assert_eq!(g_get_last_edit(), 4);
+
+        // Moving range [2..=3] down to 5 when last_edit is displaced (4 -> 2)
+        g_set_last_edit(4);
+        fix_last_edit_after_move(2, 3, 5);
+        assert_eq!(g_get_last_edit(), 2);
+
+        // Moving range [4..=5] up to 1 when last_edit is at destination (1 -> 3)
+        g_set_last_edit(1);
+        fix_last_edit_after_move(4, 5, 1);
+        assert_eq!(g_get_last_edit(), 3);
+
+        // Moving range [4..=5] up to 1 when last_edit is inside range (5 -> 2)
+        g_set_last_edit(5);
+        fix_last_edit_after_move(4, 5, 1);
+        assert_eq!(g_get_last_edit(), 2);
+
+        g_set_last_edit(0);
+    }
 }

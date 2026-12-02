@@ -785,4 +785,235 @@ mod tests {
         zeroize_bytes(&mut buf);
         assert_eq!(buf, [0u8; 32]);
     }
+
+    #[test]
+    fn v4_wire_format_sizes_and_ciphertext_opacity() {
+        let secret = "SuperSecretNoteText_987654321";
+        let enc = encrypt_v4(secret, "pw", 1);
+        assert_eq!(
+            enc.len(),
+            2 + V4_SALT_LEN + V3_NONCE_LEN + secret.len() + AEAD_TAG_LEN
+        );
+        // Plaintext must not appear verbatim inside the encrypted bytes
+        assert!(
+            !enc.windows(secret.len())
+                .any(|window| window == secret.as_bytes())
+        );
+
+        let plain = encrypt_v4(secret, "", 0);
+        assert_eq!(plain.len(), 2 + V4_SALT_LEN + V3_NONCE_LEN + secret.len());
+    }
+
+    #[test]
+    fn v4_password_edge_cases() {
+        let msg = "Dummy Space\nEdge case password note";
+
+        // Unicode, whitespace, and long passwords
+        for pw in [
+            " ",
+            "   leading and trailing   ",
+            "pässwörd-日本語-🔑",
+            &"a".repeat(1024),
+        ] {
+            let bytes = encrypt_v4(msg, pw, 1);
+            assert_eq!(decrypt_raw(&bytes, pw).unwrap(), msg);
+
+            // Near-miss password (extra space) must fail
+            let wrong = format!("{} ", pw);
+            assert_eq!(
+                decrypt_raw(&bytes, &wrong),
+                Err(EncryptionError::CryptoFailed)
+            );
+        }
+
+        // Case sensitivity
+        let bytes = encrypt_v4(msg, "CaseSensitive", 1);
+        assert_eq!(
+            decrypt_raw(&bytes, "casesensitive"),
+            Err(EncryptionError::CryptoFailed)
+        );
+    }
+
+    #[test]
+    fn v4_large_multiline_payload_roundtrip() {
+        let mut lines = vec![s!(
+            "page_size=20 row_space=true color_1=37,41,51 color_2=202,207,218 color_3=136,192,209 use_colors=true"
+        )];
+
+        for i in 1..=5000 {
+            lines.push(format!(
+                "Note #{}: The quick brown fox jumps over the lazy dog",
+                i
+            ));
+        }
+
+        let payload = lines.join("\n");
+        let bytes = encrypt_v4(&payload, "large-file-pw", 1);
+        let recovered = decrypt_raw(&bytes, "large-file-pw").unwrap();
+        assert_eq!(recovered, payload);
+    }
+
+    #[test]
+    fn v4_derivation_tamper_rejected() {
+        let msg = "header\nSensitive content that must not leak";
+        let original = encrypt_v4(msg, "pass123", 1);
+
+        // Tamper derivation from Interactive (1) to Sensitive (2) -> AAD + KDF mismatch
+        let mut upgraded = original.clone();
+        upgraded[1] = 2;
+        assert_eq!(
+            decrypt_raw(&upgraded, "pass123"),
+            Err(EncryptionError::CryptoFailed)
+        );
+
+        // Tamper derivation from Interactive (1) to Plain (0) -> never yields plaintext
+        let mut downgraded = original.clone();
+        downgraded[1] = 0;
+        let result = decrypt_raw(&downgraded, "pass123");
+        assert_ne!(result.as_deref(), Ok(msg));
+
+        // Tamper version from 4 to 2 -> fails format or auth
+        let mut v2_downgraded = original;
+        v2_downgraded[0] = 2;
+        assert!(decrypt_raw(&v2_downgraded, "pass123").is_err());
+    }
+
+    #[test]
+    fn v4_non_utf8_plaintext_returns_invalid_utf8_error() {
+        let salt = [7u8; V4_SALT_LEN];
+        let nonce_bytes = [9u8; V3_NONCE_LEN];
+        let key = key_from_pw("pw", &salt, 1).unwrap();
+        let cipher = XChaCha20Poly1305::new(&key.into());
+        let ad = EncryptedData::associated_data(4, 1, &salt, &nonce_bytes);
+        let invalid_utf8: &[u8] = &[0xFF, 0xFE, 0xFD];
+        let ct = cipher
+            .encrypt(
+                &chacha20poly1305::XNonce::from(nonce_bytes),
+                Payload {
+                    msg: invalid_utf8,
+                    aad: &ad,
+                },
+            )
+            .unwrap();
+
+        let data = EncryptedData {
+            version: 4,
+            derivation: 1,
+            salt: salt.to_vec(),
+            nonce: NonceType::V3(nonce_bytes),
+            ciphertext: ct,
+        };
+
+        assert_eq!(
+            decrypt_raw(&data.to_bytes(), "pw"),
+            Err(EncryptionError::InvalidUtf8)
+        );
+    }
+
+    #[test]
+    fn legacy_v2_and_v3_upgrade_to_v4_roundtrip() {
+        let msg = "page_size=10 row_space=false\nOld note 1\nOld note 2";
+
+        for (legacy_bytes, expected_ver) in [
+            (make_legacy_v2(msg, "migrate-pw", 1), 2u8),
+            (make_legacy_v3(msg, "migrate-pw", 1), 3u8),
+        ] {
+            assert_eq!(legacy_bytes[0], expected_ver);
+            let legacy_parsed = EncryptedData::from_bytes(&legacy_bytes).unwrap();
+            assert_eq!(legacy_parsed.salt.len(), 32);
+
+            let plaintext = decrypt_raw(&legacy_bytes, "migrate-pw").unwrap();
+            assert_eq!(plaintext, msg);
+
+            // Re-encrypting saves as V4 with 16-byte salt and 24-byte nonce
+            let upgraded = encrypt_v4(&plaintext, "migrate-pw", legacy_parsed.derivation);
+            assert_eq!(upgraded[0], CURRENT_VERSION);
+            assert_eq!(upgraded[1], 1);
+            let upgraded_parsed = EncryptedData::from_bytes(&upgraded).unwrap();
+            assert_eq!(upgraded_parsed.salt.len(), V4_SALT_LEN);
+            assert_eq!(upgraded_parsed.nonce.as_bytes().len(), V3_NONCE_LEN);
+            assert_eq!(decrypt_raw(&upgraded, "migrate-pw").unwrap(), msg);
+        }
+    }
+
+    #[test]
+    fn legacy_v2_and_v3_tampering_and_truncation_detected() {
+        let msg = "Dummy Space\nLegacy tampered note";
+
+        // V2 tampering (salt, nonce, ciphertext, tag)
+        let v2 = make_legacy_v2(msg, "pw", 1);
+        for idx in [5usize, 36, 46, v2.len() - 1] {
+            let mut tampered = v2.clone();
+            tampered[idx] ^= 0x01;
+            assert_eq!(
+                decrypt_raw(&tampered, "pw"),
+                Err(EncryptionError::CryptoFailed)
+            );
+        }
+
+        // V2 truncated below header + tag (2 + 32 + 12 + 16 = 62)
+        assert_eq!(
+            EncryptedData::from_bytes(&v2[..50]).err(),
+            Some(EncryptionError::InvalidFormat)
+        );
+
+        // V3 tampering (salt, nonce, ciphertext, tag)
+        let v3 = make_legacy_v3(msg, "pw", 1);
+        for idx in [5usize, 40, 58, v3.len() - 1] {
+            let mut tampered = v3.clone();
+            tampered[idx] ^= 0x01;
+            assert_eq!(
+                decrypt_raw(&tampered, "pw"),
+                Err(EncryptionError::CryptoFailed)
+            );
+        }
+
+        // V3 truncated below header + tag (2 + 32 + 24 + 16 = 74)
+        assert_eq!(
+            EncryptedData::from_bytes(&v3[..60]).err(),
+            Some(EncryptionError::InvalidFormat)
+        );
+    }
+
+    #[test]
+    fn legacy_v3_sensitive_decrypt_compatibility() {
+        let msg = "Dummy Space\nLegacy v3 sensitive note";
+        let bytes = make_legacy_v3(msg, "v3-sensitive-pw", 2);
+        assert_eq!(decrypt_raw(&bytes, "v3-sensitive-pw").unwrap(), msg);
+        assert_eq!(
+            decrypt_raw(&bytes, "wrong-pw"),
+            Err(EncryptionError::CryptoFailed)
+        );
+    }
+
+    #[test]
+    fn encrypted_file_disk_roundtrip() {
+        use crate::file::{atomic_write_file, read_file_bytes};
+        use std::fs;
+
+        let mut suffix = [0u8; 8];
+        SysRng.try_fill_bytes(&mut suffix).unwrap();
+        let name: String = suffix.iter().map(|b| format!("{:02x}", b)).collect();
+        let tmp_dir = std::env::temp_dir().join(format!("effer_enc_disk_{}", name));
+        let path = tmp_dir.join("notes.dat");
+
+        // Write legacy V3 file to disk, read & decrypt, then upgrade to V4 on disk
+        let original = "page_size=10 row_space=false\nNote A\nNote B";
+        let v3_bytes = make_legacy_v3(original, "disk-pw", 1);
+        atomic_write_file(&path, &v3_bytes).unwrap();
+
+        let loaded_v3 = read_file_bytes(&path).unwrap();
+        let decrypted = decrypt_raw(&loaded_v3, "disk-pw").unwrap();
+        assert_eq!(decrypted, original);
+
+        let updated = format!("{}\nNote C", decrypted);
+        let v4_bytes = encrypt_v4(&updated, "disk-pw", 1);
+        atomic_write_file(&path, &v4_bytes).unwrap();
+
+        let loaded_v4 = read_file_bytes(&path).unwrap();
+        assert_eq!(loaded_v4[0], CURRENT_VERSION);
+        assert_eq!(decrypt_raw(&loaded_v4, "disk-pw").unwrap(), updated);
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
 }
