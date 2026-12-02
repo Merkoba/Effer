@@ -6,10 +6,9 @@ use crate::{
     settings::get_settings,
 };
 
-use rand::{distributions::Alphanumeric, thread_rng, Rng};
 use std::{
     io::{stdout, Write},
-    iter, process,
+    process,
 };
 use termion::raw::IntoRawMode;
 
@@ -23,7 +22,7 @@ pub fn change_screen() {
     write!(stdout, "{}", termion::cursor::Goto(1, size.1)).unwrap();
 }
 
-// Centralized function to exit the program
+// Centralized function to exit the program cleanly
 // Switches back to main screen before exiting
 pub fn exit() -> ! {
     if g_get_altscreen() {
@@ -33,19 +32,19 @@ pub fn exit() -> ! {
     process::exit(0)
 }
 
+// Exits the program with a non-zero status code
+// Switches back to main screen before exiting
+pub fn exit_error() -> ! {
+    if g_get_altscreen() {
+        p!("{}", termion::screen::ToMainScreen);
+    }
+
+    process::exit(1)
+}
+
 // Generic function to show a message instead of notes
 pub fn show_message(message: &str) {
     show_notes(0, vec![], s!(message));
-}
-
-// Creates random text
-pub fn gibberish(n: usize) -> String {
-    let mut rng = thread_rng();
-
-    iter::repeat(())
-        .map(|()| rng.sample(Alphanumeric) as char)
-        .take(n)
-        .collect::<String>()
 }
 
 // Resets some properties to defaults

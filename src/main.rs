@@ -14,12 +14,11 @@ mod structs;
 
 use crate::{
     arguments::check_arguments,
-    encryption::get_password,
     file::{file_path_check, get_file_path, handle_file_path_check, handle_source},
     globals::g_set_started,
     menu::create_menus,
     notes::{get_notes, goto_last_page, update_notes_statics},
-    other::{change_screen, exit},
+    other::change_screen,
     settings::get_settings,
 };
 
@@ -27,12 +26,8 @@ use crate::{
 fn main() {
     check_arguments(); // <-- It might exit here
     let fpath = get_file_path();
-    p!("Using file: {}", fpath.to_str().unwrap());
+    p!("Using file: {}", fpath.to_str().unwrap_or("<non-utf8 path>"));
     handle_file_path_check(file_path_check(fpath));
-
-    if get_password(false).is_empty() {
-        exit()
-    };
 
     let notes = get_notes(false);
     update_notes_statics(notes);

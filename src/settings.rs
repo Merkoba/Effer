@@ -35,7 +35,9 @@ pub fn get_settings() {
         let argx = if arg_empty {
             stored_value
         } else {
-            update = stored_value != arg;
+            if stored_value != arg {
+                update = true;
+            }
             arg
         };
 
@@ -70,7 +72,9 @@ pub fn get_settings() {
         let argx = if arg_empty {
             stored_value
         } else {
-            update = stored_value != arg;
+            if stored_value != arg {
+                update = true;
+            }
             arg
         };
 
@@ -95,7 +99,9 @@ pub fn get_settings() {
         let argx = if arg_empty {
             stored_value
         } else {
-            update = stored_value != arg;
+            if stored_value != arg {
+                update = true;
+            }
             arg
         };
 
@@ -131,7 +137,9 @@ pub fn get_settings() {
         let argx = if arg_empty {
             stored_value
         } else {
-            update = stored_value != arg;
+            if stored_value != arg {
+                update = true;
+            }
             arg
         };
 
@@ -167,7 +175,9 @@ pub fn get_settings() {
         let argx = if arg_empty {
             stored_value
         } else {
-            update = stored_value != arg;
+            if stored_value != arg {
+                update = true;
+            }
             arg
         };
 
@@ -203,7 +213,9 @@ pub fn get_settings() {
         let argx = if arg_empty {
             stored_value
         } else {
-            update = stored_value != arg;
+            if stored_value != arg {
+                update = true;
+            }
             arg
         };
 
@@ -227,4 +239,5 @@ pub fn reset_settings() {
     g_set_color_1(DARK_THEME_COLOR_1);
     g_set_color_2(DARK_THEME_COLOR_2);
     g_set_color_3(DARK_THEME_COLOR_3);
+    g_set_use_colors(DEFAULT_USE_COLORS);
 }

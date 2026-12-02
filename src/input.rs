@@ -27,10 +27,9 @@ pub fn get_input(message: &str, initial: &str, mask: bool) -> String {
         ee!("{}", termion::cursor::Hide)
     }
 
-    let ans = match editor.readline_with_initial(&prompt, (initial, &s!())) {
-        Ok(input) => input,
-        Err(_) => s!(),
-    };
+    let ans = editor
+        .readline_with_initial(&prompt, (initial, ""))
+        .unwrap_or_default();
 
     if mask {
         ee!("{}", termion::cursor::Show)

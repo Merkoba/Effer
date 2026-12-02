@@ -74,7 +74,7 @@ lazy_static! {
     static ref USE_COLORS: AtomicBool = AtomicBool::new(true);
 }
 
-/// MUTEX STRING
+// MUTEX STRING
 
 // Returns the notes global value
 pub fn g_get_notes() -> String {
@@ -225,7 +225,7 @@ pub fn g_set_last_path(s: String) {
     *LAST_PATH.lock().unwrap() = s;
 }
 
-/// MUTEX VECTOR
+// MUTEX VECTOR
 
 // Returns an item from the menus global
 pub fn g_get_menus_item(i: usize) -> String {
@@ -283,7 +283,7 @@ pub fn g_set_notes_vec(v: Vec<String>) {
     *NOTES_VEC.lock().unwrap() = v;
 }
 
-/// MUTEX TUPLE
+// MUTEX TUPLE
 
 // Returns the color 1 global value
 pub fn g_get_color_1() -> (u8, u8, u8) {
@@ -336,7 +336,7 @@ pub fn g_get_prev_color_3() -> (u8, u8, u8) {
     *PREV_COLOR_3.lock().unwrap()
 }
 
-/// ATOMIC USIZE
+// ATOMIC USIZE
 
 // Returns the page global value
 pub fn g_get_page() -> usize {
@@ -403,7 +403,7 @@ pub fn g_get_derivation() -> usize {
     DERIVATION.load(Ordering::SeqCst)
 }
 
-/// ATOMIC BOOL
+// ATOMIC BOOL
 
 // Returns the started global value
 pub fn g_get_started() -> bool {

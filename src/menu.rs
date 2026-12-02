@@ -117,7 +117,7 @@ pub fn menu_input() -> (MenuAnswer, usize) {
             Key::Esc => MenuAnswer::RefreshPage,
             Key::Backspace => MenuAnswer::EditLastNote,
             Key::Char(ch) => match ch {
-                d if d.is_digit(10) => {
+                d if d.is_ascii_digit() => {
                     let n = d.to_digit(10).unwrap() as usize;
 
                     if n > 0 {
@@ -155,18 +155,12 @@ pub fn menu_input() -> (MenuAnswer, usize) {
                 ' ' => MenuAnswer::ChangeMenu,
                 _ => MenuAnswer::Nothing,
             },
-            Key::Ctrl(ch) => match ch {
-                'c' => MenuAnswer::Exit,
-                _ => MenuAnswer::Nothing,
-            },
+            Key::Ctrl('c') => MenuAnswer::Exit,
             _ => MenuAnswer::Nothing,
         },
-        Event::Mouse(moe) => match moe {
-            MouseEvent::Press(btn, _, _) => match btn {
-                MouseButton::WheelUp => MenuAnswer::CycleLeft,
-                MouseButton::WheelDown => MenuAnswer::CycleRight,
-                _ => MenuAnswer::Nothing,
-            },
+        Event::Mouse(MouseEvent::Press(btn, _, _)) => match btn {
+            MouseButton::WheelUp => MenuAnswer::CycleLeft,
+            MouseButton::WheelDown => MenuAnswer::CycleRight,
             _ => MenuAnswer::Nothing,
         },
         _ => MenuAnswer::Nothing,

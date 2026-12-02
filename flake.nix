@@ -14,7 +14,7 @@
       {
         packages.default = pkgs.rustPlatform.buildRustPackage {
           pname = "effer";
-version = "4.0.0";
+          version = "5.0.0";
 
           src = ./.;
 
@@ -26,8 +26,8 @@ version = "4.0.0";
           buildInputs = [ pkgs.libsodium ];
 
           meta = with pkgs.lib; {
-            description = "effer";
-            license = licenses.unlicense; # change to whatever this actually is
+            description = "Encrypted CLI Notepad";
+            license = licenses.asl20;
             mainProgram = "effer";
           };
         };

@@ -30,10 +30,6 @@ pub fn change_colors() {
         return;
     }
 
-    if !g_get_use_colors() {
-        return;
-    }
-
     p!("(1) BG | (2) FG | (3) Other | (4) All");
     p!("(d) Dark | (t) Light | (p) Purple");
     p!("(x) Disable | (v) Invert | (u) Undo");

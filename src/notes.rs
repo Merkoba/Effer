@@ -1,9 +1,10 @@
 use crate::{
     colors::get_color,
+    e,
     encryption::decrypt_bytes,
     file::{
-        delete_lines, get_file_bytes, get_line, move_lines, replace_line, shell_contract,
-        swap_lines, update_file, update_header,
+        delete_lines, get_file_path, get_line, move_lines, read_file_bytes, replace_line,
+        shell_contract, swap_lines, update_file, update_header,
     },
     globals::{
         g_get_found_length, g_get_found_next, g_get_found_remaining, g_get_last_edit,
@@ -15,7 +16,7 @@ use crate::{
     },
     input::{ask_bool, ask_string},
     menu::show_menu,
-    other::show_message,
+    other::{exit_error, show_message},
     p, pp, s,
 };
 
@@ -46,7 +47,13 @@ pub fn add_note(prepend: bool) {
     if prepend {
         let mut notes = g_get_notes_vec();
         let rest = notes.split_off(1);
-        new_text = format!("{}\n{}\n{}", notes[0], note, rest.join("\n"));
+
+        new_text = if rest.is_empty() {
+            format!("{}\n{}", notes[0], note)
+        } else {
+            format!("{}\n{}\n{}", notes[0], note, rest.join("\n"))
+        };
+
         update_file(new_text);
         g_set_last_edit(1);
         goto_first_page();
@@ -79,7 +86,7 @@ pub fn edit_note(mut n: usize) {
 
     let edited = ask_string("Edit Note", &get_line(n), false);
 
-    if edited.is_empty() {
+    if edited.trim().is_empty() {
         return;
     }
 
@@ -107,7 +114,7 @@ pub fn find_notes(suggest: bool) {
         ""
     };
 
-    let filter = ask_string("Find", suggestion, true).to_lowercase();
+    let filter = ask_string("Find", suggestion, true);
     let mut found: Vec<(usize, String)> = vec![];
 
     if filter.is_empty() {
@@ -116,12 +123,15 @@ pub fn find_notes(suggest: bool) {
 
     let info = format!("{}{}{} >", get_color(3), filter, get_color(2));
 
-    if filter.starts_with("re:") {
-        if let Ok(re) = Regex::new(format!("(?i){}", filter.replacen("re:", "", 1)).trim()) {
+    if filter.len() >= 3 && filter[..3].eq_ignore_ascii_case("re:") {
+        let pattern = format!("(?i){}", filter[3..].trim());
+
+        if let Ok(re) = Regex::new(&pattern) {
             for (i, line) in g_get_notes_vec().iter().enumerate() {
                 if i == 0 {
                     continue;
                 }
+
                 if re.is_match(line) {
                     found.push((i, s!(line)))
                 }
@@ -204,8 +214,10 @@ pub fn delete_notes() {
         show_message("< No Messages Were Deleted >")
     }
 
-    if ans.starts_with("re:") {
-        if let Ok(re) = Regex::new(format!("(?i){}", ans.replacen("re:", "", 1)).trim()) {
+    if ans.len() >= 3 && ans[..3].eq_ignore_ascii_case("re:") {
+        let pattern = format!("(?i){}", ans[3..].trim());
+
+        if let Ok(re) = Regex::new(&pattern) {
             for (i, line) in g_get_notes_vec().iter().enumerate() {
                 if i == 0 {
                     continue;
@@ -234,7 +246,7 @@ pub fn delete_notes() {
         let num1 = parse_note_ans(split.next().unwrap_or("0"));
         let mut num2 = parse_note_ans(split.next().unwrap_or("0"));
 
-        if num1 == 0 || num2 == 0 {
+        if num1 == 0 || num2 == 0 || num1 > note_length {
             return nope();
         }
 
@@ -242,7 +254,7 @@ pub fn delete_notes() {
             num2 = note_length
         }
 
-        if num1 >= num2 {
+        if num1 > num2 {
             return nope();
         }
 
@@ -256,6 +268,8 @@ pub fn delete_notes() {
         .filter(|n| check_line_exists(**n))
         .copied()
         .collect();
+    numbers.sort_unstable();
+    numbers.dedup();
 
     let length = numbers.len();
 
@@ -267,12 +281,14 @@ pub fn delete_notes() {
         return nope();
     }
 
-    // If the deleted not is the last edit
-    // reset last edit since it's now invalid
+    // Update last_edit after deleting notes
     let last_edit = g_get_last_edit();
 
     if numbers.contains(&last_edit) {
         g_set_last_edit(0)
+    } else if last_edit > 0 {
+        let removed_before = numbers.iter().filter(|&&n| n < last_edit).count();
+        g_set_last_edit(last_edit.saturating_sub(removed_before));
     }
 
     delete_lines(numbers);
@@ -283,7 +299,7 @@ pub fn delete_notes() {
 pub fn update_notes_statics(text: String) -> String {
     let v: Vec<String> = text.lines().map(|s| s!(s)).collect();
     g_set_notes(text);
-    g_set_notes_length(v.len() - 1);
+    g_set_notes_length(v.len().saturating_sub(1));
     g_set_notes_vec(v);
     g_get_notes()
 }
@@ -310,7 +326,9 @@ pub fn format_note(note: &(usize, String), colors: bool, padding: usize, indent:
         }
     }
 
-    let n = termion::terminal_size().unwrap().0 as usize - note.0.to_string().len() - pad.len() - 5;
+    let term_width = termion::terminal_size().map(|(w, _)| w as usize).unwrap_or(80);
+    let prefix_len = note.0.to_string().len() + pad.len() + 5;
+    let n = term_width.saturating_sub(prefix_len).max(10);
     let txt = textwrap::fill(&note.1, min(50, n));
     let text = s!(textwrap::indent(&txt, &space).trim());
 
@@ -457,7 +475,7 @@ pub fn show_notes(mut page: usize, notes: Vec<(usize, String)>, message: String)
 // Prints notes to the screen
 pub fn print_notes(notes: &[(usize, String)]) {
     let space = g_get_row_space();
-    let padding = calculate_padding(&notes);
+    let padding = calculate_padding(notes);
 
     for note in notes.iter() {
         if space {
@@ -561,8 +579,8 @@ pub fn move_notes() {
 
         n2 + steps
     } else {
-        let split = ans.split_whitespace().map(|n| n.trim());
-        parse_note_ans(split.last().unwrap_or("0"))
+        let mut split = ans.split_whitespace().map(|n| n.trim());
+        parse_note_ans(split.next_back().unwrap_or("0"))
     };
 
     if !check_line_exists(dest) {
@@ -611,11 +629,16 @@ pub fn fix_last_edit_after_move(n1: usize, n2: usize, dest: usize) {
 
 // Shows the page indicator above the menu
 pub fn show_page_indicator(page: usize) {
+    let display_path = fs::canonicalize(g_get_path())
+        .ok()
+        .and_then(|p| p.to_str().map(String::from))
+        .unwrap_or_else(g_get_path);
+
     p!(format!(
         "\n< Page {} of {} >\n{}",
         page,
         get_max_page_number(),
-        shell_contract(fs::canonicalize(&g_get_path()).unwrap().to_str().unwrap())
+        shell_contract(&display_path)
     ));
 }
 
@@ -679,7 +702,7 @@ pub fn next_found() {
 
     if len == 1 {
         message = s!("< 1 Result for ");
-    } else if len <= 10 {
+    } else if len <= 5 {
         message = format!("< {} Results for ", len);
     } else {
         message = format!("< {}/{} Results for ", diff, len);
@@ -793,13 +816,21 @@ pub fn show_all_notes() {
     show_notes(0, notes, s!());
 }
 
-// Gets the notes form the global variable
+// Gets the notes from the global variable
 // or reads them from the file
 pub fn get_notes(update: bool) -> String {
     let notes = g_get_notes();
 
     if notes.is_empty() || update {
-        decrypt_bytes(&get_file_bytes())
+        let bytes = match read_file_bytes(&get_file_path()) {
+            Ok(bytes) => bytes,
+            Err(_) => {
+                e!("Can't open the file.");
+                exit_error();
+            }
+        };
+
+        decrypt_bytes(&bytes)
     } else {
         notes
     }
@@ -813,4 +844,33 @@ pub fn goto_first_page() {
 // Goes to the last page
 pub fn goto_last_page() {
     show_page(get_max_page_number());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn format_note_works_without_tty() {
+        let formatted = format_note(&(1, s!("Hello world")), false, 0, true);
+        assert_eq!(formatted, "(1) Hello world");
+
+        let padded = format_note(&(1, s!("Hello")), false, 3, true);
+        assert_eq!(padded, "(1)   Hello");
+    }
+
+    #[test]
+    fn calculate_padding_aligns_mixed_widths() {
+        let notes = vec![(1, s!("a")), (10, s!("b")), (100, s!("c"))];
+        assert_eq!(calculate_padding(&notes), 3);
+
+        let same_width = vec![(1, s!("a")), (9, s!("b"))];
+        assert_eq!(calculate_padding(&same_width), 0);
+    }
+
+    #[test]
+    fn update_notes_statics_handles_empty_input() {
+        update_notes_statics(s!());
+        assert_eq!(g_get_notes_length(), 0);
+    }
 }

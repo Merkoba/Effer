@@ -99,12 +99,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "base64"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b41b7ea54a0c9d92199de89e20e58d49f02f8e699814ef3fdf266f6f748d15c7"
-
-[[package]]
 name = "base64ct"
 version = "1.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -397,14 +391,12 @@ dependencies = [
 
 [[package]]
 name = "effer"
-version = "4.0.0"
+version = "5.0.0"
 dependencies = [
  "argon2",
- "base64 0.11.0",
  "chacha20poly1305",
  "clap",
  "colorskill",
- "colorsys",
  "dirs",
  "lazy_static",
  "rand 0.8.5",
@@ -413,7 +405,6 @@ dependencies = [
  "serde",
  "shellexpand",
  "sodiumoxide",
- "strum_macros",
  "termion",
  "textwrap",
  "toml",
@@ -477,15 +468,6 @@ dependencies = [
  "cfg-if 1.0.4",
  "libc",
  "wasi",
-]
-
-[[package]]
-name = "heck"
-version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "20564e78d53d2bb135c343b3f47714a56af2061f1c928fdb541dc7b9fdd94205"
-dependencies = [
- "unicode-segmentation",
 ]
 
 [[package]]
@@ -879,7 +861,7 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "81ed8d04228b44a740c8d46ff872a28e50fff3d659f307ab4da2cc502e019ff3"
 dependencies = [
- "base64 0.10.1",
+ "base64",
  "blake2b_simd",
  "crossbeam",
 ]
@@ -1023,18 +1005,6 @@ name = "strsim"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ea5119cdb4c55b55d432abb513a0429384878c15dde60cc77b1c99de1a95a6a"
-
-[[package]]
-name = "strum_macros"
-version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47cd23f5c7dee395a00fa20135e2ec0fffcdfa151c56182966d7a3261343432e"
-dependencies = [
- "heck",
- "proc-macro2 0.4.30",
- "quote 0.6.13",
- "syn 0.15.43",
-]
 
 [[package]]
 name = "subtle"

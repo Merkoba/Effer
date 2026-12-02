@@ -1,29 +1,31 @@
 use crate::{
     e,
-    encryption::{encrypt_text, get_key_derivation, get_password},
+    encryption::{get_key_derivation, get_password, try_decrypt_bytes, try_encrypt_text},
     globals::{
-        g_get_color_1, g_get_color_2, g_get_color_3, g_get_last_path, g_get_notes_length,
-        g_get_notes_vec, g_get_notes_vec_item, g_get_page_size, g_get_password, g_get_path,
-        g_get_row_space, g_get_source, g_get_started, g_get_use_colors, g_set_last_edit,
-        g_set_last_path, g_set_password, g_set_path, g_set_source,
+        g_get_color_1, g_get_color_2, g_get_color_3, g_get_derivation, g_get_last_path,
+        g_get_notes_length, g_get_notes_vec, g_get_notes_vec_item, g_get_page_size,
+        g_get_password, g_get_path, g_get_row_space, g_get_source, g_get_started,
+        g_get_use_colors, g_set_derivation, g_set_last_edit, g_set_last_path, g_set_password,
+        g_set_path, g_set_source,
     },
     input::{ask_bool, ask_string},
     menu::create_menus,
     notes::{get_notes, goto_first_page, goto_last_page, update_notes_statics},
-    other::{exit, gibberish, reset_state, show_message},
+    other::{exit, exit_error, reset_state, show_message},
     p, s,
     settings::reset_settings,
     structs::FilePathCheckResult,
 };
 
 use std::{
-    fs,
-    io::{self, Read},
+    cmp::max,
+    fs::{self, OpenOptions},
+    io::{self, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    thread, time,
 };
 
 use colorskill::color_to_string;
+use rand::{rngs::OsRng, RngCore};
 
 // Gets a specific line from the notes
 pub fn get_line(n: usize) -> String {
@@ -87,24 +89,27 @@ pub fn get_home_path() -> PathBuf {
         Some(path) => path,
         None => {
             e!("Can't get your Home path.");
-            exit();
+            exit_error();
         }
     }
 }
 
 // Gets the default file path
 pub fn get_default_file_path() -> PathBuf {
-    Path::new(&get_home_path().join(".config/effer/effer.dat")).to_path_buf()
+    get_home_path().join(".config/effer/effer.dat")
 }
 
 // Gets the path of the file
 pub fn get_file_path() -> PathBuf {
-    Path::new(&shell_expand(&g_get_path())).to_path_buf()
+    PathBuf::from(shell_expand(&g_get_path()))
 }
 
-// Gets the path of the file's parent
-pub fn get_file_parent_path() -> PathBuf {
-    get_file_path().parent().unwrap().to_path_buf()
+// Gets the path of the file's parent (if any)
+pub fn get_file_parent_path() -> Option<PathBuf> {
+    get_file_path()
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(|p| p.to_path_buf())
 }
 
 // Checks the existence of the file
@@ -132,6 +137,7 @@ pub fn handle_file_path_check(result: FilePathCheckResult) {
         FilePathCheckResult::DoesNotExist => {
             e!(result.message());
             let answer = ask_bool("Do you want to make the file now?", false);
+
             if answer {
                 if !create_file() {
                     exit()
@@ -143,25 +149,25 @@ pub fn handle_file_path_check(result: FilePathCheckResult) {
         FilePathCheckResult::NotAFile => {
             e!(result.message());
             e!("Nothing to do. Exiting.");
-            exit();
+            exit_error();
         }
     }
 }
 
-// Reads the file
+// Reads the raw bytes of the active notes file
+pub fn read_file_bytes(path: &Path) -> io::Result<Vec<u8>> {
+    fs::read(path)
+}
+
+// Reads the file (returns empty vec on error)
 pub fn get_file_bytes() -> Vec<u8> {
-    let mut bytes: Vec<u8> = vec![];
-
-    let mut file = match fs::File::open(get_file_path()) {
-        Ok(fil) => fil,
+    match read_file_bytes(&get_file_path()) {
+        Ok(bytes) => bytes,
         Err(_) => {
-            p!("Can't open the file.");
-            return bytes;
+            e!("Can't open the file.");
+            vec![]
         }
-    };
-
-    file.read_to_end(&mut bytes).unwrap();
-    bytes
+    }
 }
 
 // Generic function to read text from files
@@ -171,19 +177,22 @@ pub fn read_file(path: &str) -> Result<String, io::Error> {
 
 // Replaces ~ and env variables to their proper form
 pub fn shell_expand(path: &str) -> String {
-    s!(*shellexpand::full(path).unwrap())
+    shellexpand::full(path)
+        .map(|expanded| expanded.into_owned())
+        .unwrap_or_else(|_| s!(path))
 }
 
 // Replaces /home/user with ~ if it's user's Home
 pub fn shell_contract(path: &str) -> String {
     let hpath = get_home_path();
-    let home = hpath.to_str().unwrap();
 
-    if path.starts_with(home) {
-        s!(path.replacen(home, "~", 1))
-    } else {
-        s!(path)
+    if let Some(home) = hpath.to_str() {
+        if path.starts_with(home) {
+            return path.replacen(home, "~", 1);
+        }
     }
+
+    s!(path)
 }
 
 // Asks the user if it wants to remake the file
@@ -198,11 +207,7 @@ pub fn reset_file() {
         p!("This will delete all the notes.");
         p!("And remake the file with a new password.");
 
-        if ask_bool("Are you sure?", true) {
-            fs::remove_file(get_file_path()).unwrap();
-            if !create_file() {
-                exit()
-            }
+        if ask_bool("Are you sure?", true) && create_file() {
             reset_state(get_notes(true));
         }
     } else if ans == "s" {
@@ -217,16 +222,72 @@ pub fn reset_file() {
     }
 }
 
-// Does the write operation to a file
-pub fn do_file_write(encrypted: Vec<u8>) {
-    match fs::write(get_file_path(), encrypted) {
-        Ok(_) => {}
+// Atomically writes data to a file using a sibling temporary file with 0600 permissions on Unix
+pub fn atomic_write_file(path: &Path, data: &[u8]) -> io::Result<()> {
+    let target = if path.exists() {
+        fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    } else {
+        path.to_path_buf()
+    };
+
+    if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)?;
+    }
+
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("effer");
+    let mut suffix = [0u8; 8];
+    OsRng.fill_bytes(&mut suffix);
+    let suffix_hex: String = suffix.iter().map(|b| format!("{:02x}", b)).collect();
+    let tmp_name = format!(".{}.tmp.{}.{}", file_name, std::process::id(), suffix_hex);
+
+    let tmp_path = match target.parent().filter(|p| !p.as_os_str().is_empty()) {
+        Some(parent) => parent.join(tmp_name),
+        None => PathBuf::from(tmp_name),
+    };
+
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+
+    let write_res = (|| -> io::Result<()> {
+        let mut file = options.open(&tmp_path)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+        Ok(())
+    })();
+
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+
+    if let Err(err) = fs::rename(&tmp_path, &target) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+
+    Ok(())
+}
+
+// Does the write operation to the active notes file
+pub fn do_file_write(encrypted: Vec<u8>) -> bool {
+    match atomic_write_file(&get_file_path(), &encrypted) {
+        Ok(_) => true,
         Err(_) => {
             if g_get_started() {
                 show_message("< Can't Write To File >");
+                false
             } else {
                 e!("Unable to write text to file.");
-                exit();
+                exit_error();
             }
         }
     }
@@ -236,31 +297,49 @@ pub fn do_file_write(encrypted: Vec<u8>) {
 // It adds a default header as its only initial content
 // The content is encrypted using the password
 pub fn create_file() -> bool {
-    get_key_derivation();
+    let og_deriv = g_get_derivation();
+    let og_pw = g_get_password();
 
-    if get_password(true).is_empty() {
+    if !get_key_derivation() {
+        g_set_derivation(og_deriv);
+        g_set_password(og_pw);
         return false;
     }
 
-    let encrypted = encrypt_text("Dummy Space");
-
-    match fs::create_dir_all(get_file_parent_path()) {
-        Ok(_) => {}
-        Err(_) => {
-            e!("Can't create parent directories.");
-            return false;
-        }
+    if g_get_derivation() == 0 {
+        g_set_password(s!());
+    } else if get_password(true).is_empty() {
+        g_set_derivation(og_deriv);
+        g_set_password(og_pw);
+        return false;
     }
 
-    match fs::File::create(get_file_path()) {
-        Ok(f) => f,
-        Err(_) => {
-            e!("Error creating the file.");
+    let encrypted = match try_encrypt_text("Dummy Space") {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            e!(err.message());
+            g_set_derivation(og_deriv);
+            g_set_password(og_pw);
             return false;
         }
     };
 
-    do_file_write(encrypted);
+    if let Some(parent) = get_file_parent_path() {
+        if fs::create_dir_all(parent).is_err() {
+            e!("Can't create parent directories.");
+            g_set_derivation(og_deriv);
+            g_set_password(og_pw);
+            return false;
+        }
+    }
+
+    if atomic_write_file(&get_file_path(), &encrypted).is_err() {
+        e!("Error creating the file.");
+        g_set_derivation(og_deriv);
+        g_set_password(og_pw);
+        return false;
+    }
+
     true
 }
 
@@ -301,7 +380,7 @@ pub fn get_source_content(path: &str) {
                 show_message("< Invalid Source Path >");
             } else {
                 e!("Invalid source path.");
-                exit();
+                exit_error();
             }
         }
     }
@@ -342,6 +421,7 @@ pub fn handle_source() {
                     lines.extend(source.lines().filter(|s| !s.trim().is_empty()));
                     update_file(lines.join("\n"));
                     g_set_last_edit(0);
+
                     if started {
                         goto_last_page()
                     }
@@ -361,6 +441,7 @@ pub fn handle_source() {
                 );
 
                 update_file(lines.join("\n"));
+
                 if started {
                     goto_last_page()
                 }
@@ -441,62 +522,64 @@ pub fn open_from_path() {
 
 // Does the open from path action
 pub fn do_open_path(pth: String, create: bool) {
-    let opassword;
-    let opath;
+    let opassword = g_get_password();
+    let opath = g_get_path();
+    let oderivation = g_get_derivation();
 
-    let password = g_get_password();
-    opassword = password;
     g_set_password(s!());
-
-    let path = g_get_path();
-    opath = path;
     g_set_path(pth);
 
     if create && !create_file() {
         g_set_password(opassword);
         g_set_path(opath);
+        g_set_derivation(oderivation);
         show_message("< Can't Create File >");
         return;
     }
 
-    let notes = get_notes(true);
+    let notes_res = read_file_bytes(&get_file_path())
+        .ok()
+        .and_then(|bytes| try_decrypt_bytes(&bytes).ok());
 
-    if notes.is_empty() {
-        g_set_password(opassword);
-        g_set_path(opath);
-        show_message("< Can't Decrypt File >");
-    } else {
-        reset_state(notes);
-        goto_last_page();
+    match notes_res {
+        Some(notes) if !notes.is_empty() => {
+            reset_state(notes);
+            goto_last_page();
+        }
+        _ => {
+            g_set_password(opassword);
+            g_set_path(opath);
+            g_set_derivation(oderivation);
+            show_message("< Can't Decrypt File >");
+        }
     }
 }
 
-// Writes gibberish to the file several times
-// Then deletes the file
-// Then exists the program
+// Overwrites the file with random bytes several times
+// Then deletes the file and exits the program
 pub fn destroy() {
-    p!("This overwrites the file with junk several times.");
+    p!("This overwrites the file with random bytes several times.");
     p!("The file is then deleted and the program exits.");
 
     if ask_bool("Destroy the file?", true) {
         p!("Destroying...");
-
         let path = get_file_path();
+        let file_len = fs::metadata(&path).map(|m| m.len() as usize).unwrap_or(0);
+        let overwrite_len = max(10_000, file_len);
+        let mut buf = vec![0u8; overwrite_len];
 
-        for i in 1..=10 {
-            match fs::write(&path, gibberish(10_000)) {
-                Ok(_) => {
-                    if i < 10 {
-                        // Maybe there's not a good reason for this
-                        // But the idea is to let the file system assimilate the write
-                        // In case there's some debouncer system in place
-                        thread::sleep(time::Duration::from_millis(500));
-                    }
-                }
-                Err(_) => {
-                    e!("Can't overwrite file.");
-                    break;
-                }
+        for _ in 0..3 {
+            OsRng.fill_bytes(&mut buf);
+
+            let res = OpenOptions::new().write(true).open(&path).and_then(|mut f| {
+                f.seek(SeekFrom::Start(0))?;
+                f.write_all(&buf)?;
+                f.sync_all()
+            });
+
+            if res.is_err() {
+                e!("Can't overwrite file.");
+                break;
             }
         }
 
@@ -509,13 +592,50 @@ pub fn destroy() {
 
 // Encrypts and saves the updated notes to the file
 pub fn update_file(text: String) {
-    let encrypted = encrypt_text(&text);
+    let encrypted = match try_encrypt_text(&text) {
+        Ok(bytes) if !bytes.is_empty() => bytes,
+        _ => {
+            show_message("< Error Encrypting File >");
+            return;
+        }
+    };
 
-    if encrypted.is_empty() {
-        show_message("< Error Encrypting File >");
-        return;
+    if do_file_write(encrypted) {
+        update_notes_statics(text);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atomic_write_creates_and_replaces_file() {
+        let mut suffix = [0u8; 8];
+        OsRng.fill_bytes(&mut suffix);
+        let name: String = suffix.iter().map(|b| format!("{:02x}", b)).collect();
+        let tmp_dir = std::env::temp_dir().join(format!("effer_test_{}", name));
+        let path = tmp_dir.join("notes.dat");
+
+        atomic_write_file(&path, b"first version").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"first version");
+
+        atomic_write_file(&path, b"second version").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"second version");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+
+        let _ = fs::remove_dir_all(&tmp_dir);
     }
 
-    update_notes_statics(text);
-    do_file_write(encrypted);
+    #[test]
+    fn shell_expand_does_not_panic_on_missing_env_var() {
+        let path = "$EFFER_DEFINITELY_MISSING_VAR_12345/notes.dat";
+        assert_eq!(shell_expand(path), path);
+    }
 }

@@ -1,16 +1,57 @@
 use crate::{
-    file::{get_default_file_path, get_source_content, read_file, shell_expand},
+    e,
+    file::{
+        file_path_check, get_default_file_path, get_file_path, get_source_content, read_file,
+        shell_expand,
+    },
     globals::{
         g_set_arg_color_1, g_set_arg_color_2, g_set_arg_color_3, g_set_arg_page_size,
         g_set_arg_row_space, g_set_arg_use_colors, g_set_path, VERSION,
     },
     notes::{format_note, get_notes},
-    other::exit,
+    other::{exit, exit_error},
     p, s,
-    structs::SettingsArgs,
+    structs::{FilePathCheckResult, SettingsArgs},
 };
 
 use clap::{App, Arg};
+
+// Formats decrypted notes text for non-interactive CLI print modes (skipping the header line)
+pub fn format_notes_for_print(notes: &str, print_mode: &str) -> String {
+    match print_mode {
+        "print" => notes.lines().skip(1).collect::<Vec<&str>>().join("\n"),
+        "print2" => notes.lines().skip(1).collect::<Vec<&str>>().join("\n\n"),
+        "fprint" => notes
+            .lines()
+            .enumerate()
+            .skip(1)
+            .map(|(i, n)| format_note(&(i, s!(n)), false, 0, true))
+            .collect::<Vec<String>>()
+            .join("\n"),
+        "fprint2" => notes
+            .lines()
+            .enumerate()
+            .skip(1)
+            .map(|(i, n)| format_note(&(i, s!(n)), false, 0, true))
+            .collect::<Vec<String>>()
+            .join("\n\n"),
+        "fprint3" => notes
+            .lines()
+            .enumerate()
+            .skip(1)
+            .map(|(i, n)| format_note(&(i, s!(n)), false, 0, false))
+            .collect::<Vec<String>>()
+            .join("\n"),
+        "fprint4" => notes
+            .lines()
+            .enumerate()
+            .skip(1)
+            .map(|(i, n)| format_note(&(i, s!(n)), false, 0, false))
+            .collect::<Vec<String>>()
+            .join("\n\n"),
+        _ => s!(),
+    }
+}
 
 // Starts the argument system and responds to actions
 pub fn check_arguments() {
@@ -156,65 +197,16 @@ pub fn check_arguments() {
         print_mode = "fprint4";
     }
 
-    if print_mode == "print"
-        || print_mode == "print2"
-        || print_mode == "fprint"
-        || print_mode == "fprint2"
-        || print_mode == "fprint3"
-        || print_mode == "fprint4"
-    {
-        let notes = get_notes(false);
+    if !print_mode.is_empty() {
+        let check = file_path_check(get_file_path());
 
-        match print_mode {
-            "print" => {
-                p!(notes.lines().collect::<Vec<&str>>().join("\n"));
-            }
-            "print2" => {
-                p!(notes.lines().collect::<Vec<&str>>().join("\n\n"));
-            }
-            "fprint" => {
-                p!(notes
-                    .lines()
-                    .skip(1)
-                    .enumerate()
-                    .skip(1)
-                    .map(|(i, n)| format_note(&(i, s!(n)), false, 0, true))
-                    .collect::<Vec<String>>()
-                    .join("\n"));
-            }
-            "fprint2" => {
-                p!(notes
-                    .lines()
-                    .skip(1)
-                    .enumerate()
-                    .skip(1)
-                    .map(|(i, n)| format_note(&(i, s!(n)), false, 0, true))
-                    .collect::<Vec<String>>()
-                    .join("\n\n"));
-            }
-            "fprint3" => {
-                p!(notes
-                    .lines()
-                    .skip(1)
-                    .enumerate()
-                    .skip(1)
-                    .map(|(i, n)| format_note(&(i, s!(n)), false, 0, false))
-                    .collect::<Vec<String>>()
-                    .join("\n"));
-            }
-            "fprint4" => {
-                p!(notes
-                    .lines()
-                    .skip(1)
-                    .enumerate()
-                    .skip(1)
-                    .map(|(i, n)| format_note(&(i, s!(n)), false, 0, false))
-                    .collect::<Vec<String>>()
-                    .join("\n\n"));
-            }
-            _ => {}
+        if !matches!(check, FilePathCheckResult::Exists) {
+            e!(check.message());
+            exit_error();
         }
 
+        let notes = get_notes(false);
+        p!(format_notes_for_print(&notes, print_mode));
         exit();
     }
 
@@ -225,33 +217,41 @@ pub fn check_arguments() {
     // Settings
 
     if let Some(path) = matches.value_of("config") {
-        if let Ok(text) = read_file(path) {
-            if let Ok(tom) = toml::from_str(&text) {
-                let sets: SettingsArgs = tom;
+        match read_file(path) {
+            Ok(text) => match toml::from_str::<SettingsArgs>(&text) {
+                Ok(sets) => {
+                    if let Some(x) = sets.page_size {
+                        g_set_arg_page_size(x);
+                    }
 
-                if let Some(x) = sets.page_size {
-                    g_set_arg_page_size(x);
-                }
+                    if let Some(x) = sets.row_space {
+                        g_set_arg_row_space(x);
+                    }
 
-                if let Some(x) = sets.row_space {
-                    g_set_arg_row_space(x);
-                }
+                    if let Some(x) = sets.color_1 {
+                        g_set_arg_color_1(x);
+                    }
 
-                if let Some(x) = sets.color_1 {
-                    g_set_arg_color_1(x);
-                }
+                    if let Some(x) = sets.color_2 {
+                        g_set_arg_color_2(x);
+                    }
 
-                if let Some(x) = sets.color_2 {
-                    g_set_arg_color_2(x);
-                }
+                    if let Some(x) = sets.color_3 {
+                        g_set_arg_color_3(x);
+                    }
 
-                if let Some(x) = sets.color_3 {
-                    g_set_arg_color_3(x);
+                    if let Some(x) = sets.use_colors {
+                        g_set_arg_use_colors(x);
+                    }
                 }
-
-                if let Some(x) = sets.use_colors {
-                    g_set_arg_use_colors(x);
+                Err(_) => {
+                    e!("Invalid config TOML file.");
+                    exit_error();
                 }
+            },
+            Err(_) => {
+                e!("Can't read config file.");
+                exit_error();
             }
         }
     } else {
@@ -278,5 +278,40 @@ pub fn check_arguments() {
         if let Some(x) = matches.value_of("use_colors") {
             g_set_arg_use_colors(s!(x));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn print_modes_skip_header_and_number_notes_from_one() {
+        let sample = "page_size=10 row_space=false\nFirst note\nSecond note";
+
+        assert_eq!(
+            format_notes_for_print(sample, "print"),
+            "First note\nSecond note"
+        );
+        assert_eq!(
+            format_notes_for_print(sample, "print2"),
+            "First note\n\nSecond note"
+        );
+        assert_eq!(
+            format_notes_for_print(sample, "fprint"),
+            "(1) First note\n(2) Second note"
+        );
+        assert_eq!(
+            format_notes_for_print(sample, "fprint2"),
+            "(1) First note\n\n(2) Second note"
+        );
+        assert_eq!(
+            format_notes_for_print(sample, "fprint3"),
+            "(1) First note\n(2) Second note"
+        );
+        assert_eq!(
+            format_notes_for_print(sample, "fprint4"),
+            "(1) First note\n\n(2) Second note"
+        );
     }
 }

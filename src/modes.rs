@@ -29,7 +29,7 @@ pub fn show_stats() {
     }
 
     let enc_size = get_file_bytes().len();
-    let dec_size = notes.as_bytes().len();
+    let dec_size = notes.len();
     let path = shell_contract(&g_get_path());
 
     let s = format!("Stats For: {}\n\nNotes: {}\nWords: {}\nLetters: {}\nEncrypted Size: {} Bytes\nDecrypted Size: {} Bytes",
