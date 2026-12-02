@@ -1,15 +1,16 @@
 use crate::{ee, s, structs::RustyHelper};
 
 use rustyline::{
-    completion::FilenameCompleter, Cmd, CompletionType, Config, Editor, KeyPress, OutputStreamType,
+    completion::FilenameCompleter, Behavior, Cmd, CompletionType, Config, Editor, KeyCode,
+    KeyEvent, Modifiers,
 };
 
 // Centralized function to handle user input
 // Can make typing invisible for cases like password input
 pub fn get_input(message: &str, initial: &str, mask: bool) -> String {
     let config: Config = Config::builder()
-        .keyseq_timeout(50)
-        .output_stream(OutputStreamType::Stderr)
+        .keyseq_timeout(Some(50))
+        .behavior(Behavior::PreferTerm)
         .completion_type(CompletionType::List)
         .build();
 
@@ -18,9 +19,13 @@ pub fn get_input(message: &str, initial: &str, mask: bool) -> String {
         completer: FilenameCompleter::new(),
     };
 
-    let mut editor = Editor::with_config(config);
+    let mut editor = match Editor::with_config(config) {
+        Ok(ed) => ed,
+        Err(_) => return s!(),
+    };
+
     editor.set_helper(Some(h));
-    editor.bind_sequence(KeyPress::Esc, Cmd::Interrupt);
+    editor.bind_sequence(KeyEvent(KeyCode::Esc, Modifiers::NONE), Cmd::Interrupt);
     let prompt = format!("{}: ", message);
 
     if mask {

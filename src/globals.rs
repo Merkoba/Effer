@@ -1,7 +1,5 @@
 use crate::s;
 
-use lazy_static::lazy_static;
-
 use std::{
     cmp::min,
     collections::VecDeque,
@@ -31,48 +29,44 @@ pub const PURPLE_THEME_COLOR_2: (u8, u8, u8) = (143, 55, 249);
 pub const PURPLE_THEME_COLOR_3: (u8, u8, u8) = (193, 47, 105);
 
 // Global variables
-lazy_static! {
-    static ref PATH: Mutex<String> = Mutex::new(s!());
-    static ref PASSWORD: Mutex<String> = Mutex::new(s!());
-    static ref NOTES: Mutex<String> = Mutex::new(s!());
-    static ref PREV_NOTES: Mutex<String> = Mutex::new(s!());
-    static ref SOURCE: Mutex<String> = Mutex::new(s!());
-    static ref LAST_FIND: Mutex<String> = Mutex::new(s!());
-    static ref MODE: Mutex<String> = Mutex::new(s!());
-    static ref LAST_PATH: Mutex<String> = Mutex::new(s!());
-    static ref MENUS: Mutex<Vec<String>> = Mutex::new(vec![]);
-    static ref NOTES_VEC: Mutex<Vec<String>> = Mutex::new(vec![]);
-    static ref FOUND: Mutex<VecDeque<(usize, String)>> = Mutex::new(VecDeque::new());
-    static ref NOTES_LENGTH: AtomicUsize = AtomicUsize::new(0);
-    static ref PAGE: AtomicUsize = AtomicUsize::new(1);
-    static ref CURRENT_MENU: AtomicUsize = AtomicUsize::new(0);
-    static ref LAST_EDIT: AtomicUsize = AtomicUsize::new(0);
-    static ref FOUND_LENGTH: AtomicUsize = AtomicUsize::new(0);
-    static ref DERIVATION: AtomicUsize = AtomicUsize::new(0);
-    static ref STARTED: AtomicBool = AtomicBool::new(false);
-    static ref ALTSCREEN: AtomicBool = AtomicBool::new(false);
-}
+static PATH: Mutex<String> = Mutex::new(String::new());
+static PASSWORD: Mutex<String> = Mutex::new(String::new());
+static NOTES: Mutex<String> = Mutex::new(String::new());
+static PREV_NOTES: Mutex<String> = Mutex::new(String::new());
+static SOURCE: Mutex<String> = Mutex::new(String::new());
+static LAST_FIND: Mutex<String> = Mutex::new(String::new());
+static MODE: Mutex<String> = Mutex::new(String::new());
+static LAST_PATH: Mutex<String> = Mutex::new(String::new());
+static MENUS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static NOTES_VEC: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static FOUND: Mutex<VecDeque<(usize, String)>> = Mutex::new(VecDeque::new());
+static NOTES_LENGTH: AtomicUsize = AtomicUsize::new(0);
+static PAGE: AtomicUsize = AtomicUsize::new(1);
+static CURRENT_MENU: AtomicUsize = AtomicUsize::new(0);
+static LAST_EDIT: AtomicUsize = AtomicUsize::new(0);
+static FOUND_LENGTH: AtomicUsize = AtomicUsize::new(0);
+static DERIVATION: AtomicUsize = AtomicUsize::new(0);
+static STARTED: AtomicBool = AtomicBool::new(false);
+static ALTSCREEN: AtomicBool = AtomicBool::new(false);
 
-lazy_static! {
-    // Settings Provided As Arguments
-    static ref ARG_PAGE_SIZE: Mutex<String> = Mutex::new(s!());
-    static ref ARG_ROW_SPACE: Mutex<String> = Mutex::new(s!());
-    static ref ARG_COLOR_1: Mutex<String> = Mutex::new(s!());
-    static ref ARG_COLOR_2: Mutex<String> = Mutex::new(s!());
-    static ref ARG_COLOR_3: Mutex<String> = Mutex::new(s!());
-    static ref ARG_USE_COLORS: Mutex<String> = Mutex::new(s!());
+// Settings Provided As Arguments
+static ARG_PAGE_SIZE: Mutex<String> = Mutex::new(String::new());
+static ARG_ROW_SPACE: Mutex<String> = Mutex::new(String::new());
+static ARG_COLOR_1: Mutex<String> = Mutex::new(String::new());
+static ARG_COLOR_2: Mutex<String> = Mutex::new(String::new());
+static ARG_COLOR_3: Mutex<String> = Mutex::new(String::new());
+static ARG_USE_COLORS: Mutex<String> = Mutex::new(String::new());
 
-    // Settings Globals
-    static ref PAGE_SIZE: AtomicUsize = AtomicUsize::new(DEFAULT_PAGE_SIZE);
-    static ref ROW_SPACE: AtomicBool = AtomicBool::new(true);
-    static ref COLOR_1: Mutex<(u8, u8, u8)> = Mutex::new((50, 50, 50));
-    static ref COLOR_2: Mutex<(u8, u8, u8)> = Mutex::new((50, 50, 50));
-    static ref COLOR_3: Mutex<(u8, u8, u8)> = Mutex::new((50, 50, 50));
-    static ref PREV_COLOR_1: Mutex<(u8, u8, u8)> = Mutex::new((50, 50, 50));
-    static ref PREV_COLOR_2: Mutex<(u8, u8, u8)> = Mutex::new((50, 50, 50));
-    static ref PREV_COLOR_3: Mutex<(u8, u8, u8)> = Mutex::new((50, 50, 50));
-    static ref USE_COLORS: AtomicBool = AtomicBool::new(true);
-}
+// Settings Globals
+static PAGE_SIZE: AtomicUsize = AtomicUsize::new(DEFAULT_PAGE_SIZE);
+static ROW_SPACE: AtomicBool = AtomicBool::new(true);
+static COLOR_1: Mutex<(u8, u8, u8)> = Mutex::new((50, 50, 50));
+static COLOR_2: Mutex<(u8, u8, u8)> = Mutex::new((50, 50, 50));
+static COLOR_3: Mutex<(u8, u8, u8)> = Mutex::new((50, 50, 50));
+static PREV_COLOR_1: Mutex<(u8, u8, u8)> = Mutex::new((50, 50, 50));
+static PREV_COLOR_2: Mutex<(u8, u8, u8)> = Mutex::new((50, 50, 50));
+static PREV_COLOR_3: Mutex<(u8, u8, u8)> = Mutex::new((50, 50, 50));
+static USE_COLORS: AtomicBool = AtomicBool::new(true);
 
 // MUTEX STRING
 

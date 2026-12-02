@@ -8,11 +8,6 @@ use crate::{
     p, s,
 };
 
-use std::{
-    ptr,
-    sync::atomic::{compiler_fence, Ordering},
-};
-
 use argon2::{Algorithm, Argon2, Params, Version};
 
 use chacha20poly1305::{
@@ -20,7 +15,8 @@ use chacha20poly1305::{
     KeyInit, XChaCha20Poly1305,
 };
 
-use rand::{rngs::OsRng, RngCore};
+use rand::{rngs::SysRng, TryRng};
+use zeroize::Zeroize;
 
 const CURRENT_VERSION: u8 = 4;
 const V4_SALT_LEN: usize = 16;
@@ -57,13 +53,7 @@ impl EncryptionError {
 
 // Overwrites sensitive key material in memory before it is dropped
 fn zeroize_bytes(bytes: &mut [u8]) {
-    for byte in bytes.iter_mut() {
-        unsafe {
-            ptr::write_volatile(byte, 0);
-        }
-    }
-
-    compiler_fence(Ordering::SeqCst);
+    bytes.zeroize();
 }
 
 // Lets the user change password or derivation
@@ -318,9 +308,13 @@ impl EncryptedData {
 
         let version = CURRENT_VERSION;
         let mut salt = [0u8; V4_SALT_LEN];
-        OsRng.fill_bytes(&mut salt);
+        SysRng
+            .try_fill_bytes(&mut salt)
+            .map_err(|_| EncryptionError::CryptoFailed)?;
         let mut nonce_bytes = [0u8; V3_NONCE_LEN];
-        OsRng.fill_bytes(&mut nonce_bytes);
+        SysRng
+            .try_fill_bytes(&mut nonce_bytes)
+            .map_err(|_| EncryptionError::CryptoFailed)?;
 
         let ciphertext = if derivation == 0 {
             plaintext.as_bytes().to_vec()
@@ -378,7 +372,7 @@ impl EncryptedData {
         let mut key = key_from_pw(password, &self.salt, self.derivation)?;
         let cipher = XChaCha20Poly1305::new(&key.into());
         zeroize_bytes(&mut key);
-        let n = chacha20poly1305::XNonce::from_slice(nonce_bytes);
+        let n = chacha20poly1305::XNonce::from(*nonce_bytes);
         let header_ad = Self::associated_data(self.version, self.derivation, &self.salt, nonce_bytes);
 
         let payload = Payload {
@@ -387,7 +381,7 @@ impl EncryptedData {
         };
 
         cipher
-            .decrypt(n, payload)
+            .decrypt(&n, payload)
             .map_err(|_| EncryptionError::CryptoFailed)
     }
 
@@ -545,7 +539,7 @@ mod tests {
         sodiumoxide::init().unwrap();
         let salt = pwhash::gen_salt();
         let mut nonce_bytes = [0u8; V2_NONCE_LEN];
-        OsRng.fill_bytes(&mut nonce_bytes);
+        SysRng.try_fill_bytes(&mut nonce_bytes).unwrap();
         let nonce = aead_v2::Nonce(nonce_bytes);
         let mut key = aead_v2::Key([0; aead_v2::KEYBYTES]);
 

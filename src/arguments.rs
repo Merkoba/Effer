@@ -14,7 +14,75 @@ use crate::{
     structs::{FilePathCheckResult, SettingsArgs},
 };
 
-use clap::{App, Arg};
+use clap::Parser;
+
+#[derive(Debug, Parser)]
+#[command(name = "Effer", version = VERSION, about = "Encrypted CLI Notepad")]
+struct Cli {
+    /// Use a custom file path
+    #[arg(value_name = "PATH")]
+    positional_path: Option<String>,
+
+    /// Prints all the notes instead of entering the program
+    #[arg(long)]
+    print: bool,
+
+    /// Same as print but with separator newlines
+    #[arg(long)]
+    print2: bool,
+
+    /// Same as print but it formats the notes
+    #[arg(long)]
+    fprint: bool,
+
+    /// Same as fprint but with separator newlines
+    #[arg(long)]
+    fprint2: bool,
+
+    /// Same as fprint but it disables indentation
+    #[arg(long)]
+    fprint3: bool,
+
+    /// Same as fprint3 but with separator newlines
+    #[arg(long)]
+    fprint4: bool,
+
+    /// Use a config TOML file to import settings
+    #[arg(long, value_name = "Path")]
+    config: Option<String>,
+
+    /// Use a custom file path
+    #[arg(long, value_name = "Path")]
+    path: Option<String>,
+
+    /// Creates notes from a text file
+    #[arg(long, value_name = "Path")]
+    source: Option<String>,
+
+    /// Set the page size setting
+    #[arg(long = "page_size", value_name = "Multiple of 5")]
+    page_size: Option<String>,
+
+    /// Set the row space setting
+    #[arg(long = "row_space", value_name = "true|false")]
+    row_space: Option<String>,
+
+    /// Set the color 1 setting
+    #[arg(long = "color_1", value_name = "r,g,b")]
+    color_1: Option<String>,
+
+    /// Set the color 2 setting
+    #[arg(long = "color_2", value_name = "r,g,b")]
+    color_2: Option<String>,
+
+    /// Set the color 3 setting
+    #[arg(long = "color_3", value_name = "r,g,b")]
+    color_3: Option<String>,
+
+    /// Set the use colors setting
+    #[arg(long = "use_colors", value_name = "true|false")]
+    use_colors: Option<String>,
+}
 
 // Formats decrypted notes text for non-interactive CLI print modes (skipping the header line)
 pub fn format_notes_for_print(notes: &str, print_mode: &str) -> String {
@@ -55,147 +123,33 @@ pub fn format_notes_for_print(notes: &str, print_mode: &str) -> String {
 
 // Starts the argument system and responds to actions
 pub fn check_arguments() {
-    let matches = App::new("Effer")
-        .version(VERSION)
-        .about("Encrypted CLI Notepad")
-        .arg(
-            Arg::with_name("PATH")
-                .help("Use a custom file path")
-                .required(false)
-                .index(1),
-        )
-        .arg(
-            Arg::with_name("print")
-                .long("print")
-                .multiple(false)
-                .help("Prints all the notes instead of entering the program"),
-        )
-        .arg(
-            Arg::with_name("print2")
-                .long("print2")
-                .multiple(false)
-                .help("Same as print but with separator newlines"),
-        )
-        .arg(
-            Arg::with_name("fprint")
-                .long("fprint")
-                .multiple(false)
-                .help("Same as print but it formats the notes"),
-        )
-        .arg(
-            Arg::with_name("fprint2")
-                .long("fprint2")
-                .multiple(false)
-                .help("Same as fprint but with separator newlines"),
-        )
-        .arg(
-            Arg::with_name("fprint3")
-                .long("fprint3")
-                .multiple(false)
-                .help("Same as fprint but it disables indentation"),
-        )
-        .arg(
-            Arg::with_name("fprint4")
-                .long("fprint4")
-                .multiple(false)
-                .help("Same as fprint3 but with separator newlines"),
-        )
-        .arg(
-            Arg::with_name("config")
-                .long("config")
-                .value_name("Path")
-                .help("Use a config TOML file to import settings")
-                .takes_value(true),
-        )
-        .arg(
-            Arg::with_name("path")
-                .long("path")
-                .value_name("Path")
-                .help("Use a custom file path")
-                .takes_value(true),
-        )
-        .arg(
-            Arg::with_name("source")
-                .long("source")
-                .value_name("Path")
-                .help("Creates notes from a text file")
-                .takes_value(true),
-        )
-        .arg(
-            Arg::with_name("page_size")
-                .long("page_size")
-                .value_name("Multiple of 5")
-                .help("Set the page size setting")
-                .takes_value(true),
-        )
-        .arg(
-            Arg::with_name("row_space")
-                .long("row_space")
-                .value_name("true|false")
-                .help("Set the row space setting")
-                .takes_value(true),
-        )
-        .arg(
-            Arg::with_name("color_1")
-                .long("color_1")
-                .value_name("r,g,b")
-                .help("Set the color 1 setting")
-                .takes_value(true),
-        )
-        .arg(
-            Arg::with_name("color_2")
-                .long("color_2")
-                .value_name("r,g,b")
-                .help("Set the color 2 setting")
-                .takes_value(true),
-        )
-        .arg(
-            Arg::with_name("color_3")
-                .long("color_3")
-                .value_name("r,g,b")
-                .help("Set the color 3 setting")
-                .takes_value(true),
-        )
-        .arg(
-            Arg::with_name("use_colors")
-                .long("use_colors")
-                .value_name("true|false")
-                .help("Set the use colors setting")
-                .takes_value(true),
-        )
-        .get_matches();
+    let cli = Cli::parse();
 
-    let path;
-
-    // Check for normal path argument
-    if let Some(pth) = matches.value_of("PATH") {
-        path = s!(pth);
-    }
-    // If not check for option path argument
-    else if let Some(pth) = matches.value_of("path") {
-        path = s!(pth);
+    let path = if let Some(pth) = cli.positional_path {
+        pth
+    } else if let Some(pth) = cli.path {
+        pth
     } else {
-        // Else use default path
-        path = s!(get_default_file_path().to_str().unwrap());
-    }
+        s!(get_default_file_path().to_str().unwrap())
+    };
 
     g_set_path(shell_expand(&path));
 
-    let mut print_mode = "";
-
-    if matches.occurrences_of("print") > 0 {
-        print_mode = "print";
-    } else if matches.occurrences_of("print2") > 0 {
-        print_mode = "print2";
-    } else if matches.occurrences_of("fprint") > 0 {
-        print_mode = "fprint";
-    } else if matches.occurrences_of("fprint2") > 0 {
-        print_mode = "fprint2";
-    } else if matches.occurrences_of("fprint3") > 0 {
-        print_mode = "fprint3";
-    } else if matches.occurrences_of("fprint4") > 0 {
-        print_mode = "fprint4";
-    }
+    let print_mode = if cli.print {
+        "print"
+    } else if cli.print2 {
+        "print2"
+    } else if cli.fprint {
+        "fprint"
+    } else if cli.fprint2 {
+        "fprint2"
+    } else if cli.fprint3 {
+        "fprint3"
+    } else if cli.fprint4 {
+        "fprint4"
+    } else {
+        ""
+    };
 
     if !print_mode.is_empty() {
         let check = file_path_check(get_file_path());
@@ -210,14 +164,13 @@ pub fn check_arguments() {
         exit();
     }
 
-    if let Some(path) = matches.value_of("source") {
-        get_source_content(path);
+    if let Some(source_path) = cli.source {
+        get_source_content(&source_path);
     }
 
     // Settings
-
-    if let Some(path) = matches.value_of("config") {
-        match read_file(path) {
+    if let Some(config_path) = cli.config {
+        match read_file(&config_path) {
             Ok(text) => match toml::from_str::<SettingsArgs>(&text) {
                 Ok(sets) => {
                     if let Some(x) = sets.page_size {
@@ -255,28 +208,28 @@ pub fn check_arguments() {
             }
         }
     } else {
-        if let Some(x) = matches.value_of("page_size") {
-            g_set_arg_page_size(s!(x));
+        if let Some(x) = cli.page_size {
+            g_set_arg_page_size(x);
         }
 
-        if let Some(x) = matches.value_of("row_space") {
-            g_set_arg_row_space(s!(x));
+        if let Some(x) = cli.row_space {
+            g_set_arg_row_space(x);
         }
 
-        if let Some(x) = matches.value_of("color_1") {
-            g_set_arg_color_1(s!(x));
+        if let Some(x) = cli.color_1 {
+            g_set_arg_color_1(x);
         }
 
-        if let Some(x) = matches.value_of("color_2") {
-            g_set_arg_color_2(s!(x));
+        if let Some(x) = cli.color_2 {
+            g_set_arg_color_2(x);
         }
 
-        if let Some(x) = matches.value_of("color_3") {
-            g_set_arg_color_3(s!(x));
+        if let Some(x) = cli.color_3 {
+            g_set_arg_color_3(x);
         }
 
-        if let Some(x) = matches.value_of("use_colors") {
-            g_set_arg_use_colors(s!(x));
+        if let Some(x) = cli.use_colors {
+            g_set_arg_use_colors(x);
         }
     }
 }
@@ -313,5 +266,24 @@ mod tests {
             format_notes_for_print(sample, "fprint4"),
             "(1) First note\n\n(2) Second note"
         );
+    }
+
+    #[test]
+    fn cli_parses_positional_and_flags() {
+        let cli = Cli::try_parse_from([
+            "effer",
+            "notes.dat",
+            "--fprint",
+            "--page_size",
+            "15",
+            "--color_1",
+            "10,20,30",
+        ])
+        .unwrap();
+
+        assert_eq!(cli.positional_path.as_deref(), Some("notes.dat"));
+        assert!(cli.fprint);
+        assert_eq!(cli.page_size.as_deref(), Some("15"));
+        assert_eq!(cli.color_1.as_deref(), Some("10,20,30"));
     }
 }

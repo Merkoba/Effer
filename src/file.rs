@@ -25,7 +25,7 @@ use std::{
 };
 
 use colorskill::color_to_string;
-use rand::{rngs::OsRng, RngCore};
+use rand::{rngs::SysRng, TryRng};
 
 // Gets a specific line from the notes
 pub fn get_line(n: usize) -> String {
@@ -186,10 +186,10 @@ pub fn shell_expand(path: &str) -> String {
 pub fn shell_contract(path: &str) -> String {
     let hpath = get_home_path();
 
-    if let Some(home) = hpath.to_str() {
-        if path.starts_with(home) {
-            return path.replacen(home, "~", 1);
-        }
+    if let Some(home) = hpath.to_str()
+        && path.starts_with(home)
+    {
+        return path.replacen(home, "~", 1);
     }
 
     s!(path)
@@ -239,7 +239,9 @@ pub fn atomic_write_file(path: &Path, data: &[u8]) -> io::Result<()> {
         .and_then(|n| n.to_str())
         .unwrap_or("effer");
     let mut suffix = [0u8; 8];
-    OsRng.fill_bytes(&mut suffix);
+    SysRng
+        .try_fill_bytes(&mut suffix)
+        .map_err(io::Error::other)?;
     let suffix_hex: String = suffix.iter().map(|b| format!("{:02x}", b)).collect();
     let tmp_name = format!(".{}.tmp.{}.{}", file_name, std::process::id(), suffix_hex);
 
@@ -324,13 +326,13 @@ pub fn create_file() -> bool {
         }
     };
 
-    if let Some(parent) = get_file_parent_path() {
-        if fs::create_dir_all(parent).is_err() {
-            e!("Can't create parent directories.");
-            g_set_derivation(og_deriv);
-            g_set_password(og_pw);
-            return false;
-        }
+    if let Some(parent) = get_file_parent_path()
+        && fs::create_dir_all(parent).is_err()
+    {
+        e!("Can't create parent directories.");
+        g_set_derivation(og_deriv);
+        g_set_password(og_pw);
+        return false;
     }
 
     if atomic_write_file(&get_file_path(), &encrypted).is_err() {
@@ -569,7 +571,10 @@ pub fn destroy() {
         let mut buf = vec![0u8; overwrite_len];
 
         for _ in 0..3 {
-            OsRng.fill_bytes(&mut buf);
+            if SysRng.try_fill_bytes(&mut buf).is_err() {
+                e!("Can't generate random bytes.");
+                break;
+            }
 
             let res = OpenOptions::new().write(true).open(&path).and_then(|mut f| {
                 f.seek(SeekFrom::Start(0))?;
@@ -612,7 +617,7 @@ mod tests {
     #[test]
     fn atomic_write_creates_and_replaces_file() {
         let mut suffix = [0u8; 8];
-        OsRng.fill_bytes(&mut suffix);
+        SysRng.try_fill_bytes(&mut suffix).unwrap();
         let name: String = suffix.iter().map(|b| format!("{:02x}", b)).collect();
         let tmp_dir = std::env::temp_dir().join(format!("effer_test_{}", name));
         let path = tmp_dir.join("notes.dat");

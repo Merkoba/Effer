@@ -1,11 +1,11 @@
 use rustyline::completion::{Completer, FilenameCompleter, Pair};
 use rustyline::error::ReadlineError;
-use rustyline::highlight::Highlighter;
+use rustyline::highlight::{CmdKind, Highlighter};
 use rustyline::hint::Hinter;
+use rustyline::validate::Validator;
 use rustyline::{Context, Helper};
 use serde::Deserialize;
-use std::borrow::Cow::{self, Borrowed, Owned};
-use unicode_width::UnicodeWidthStr;
+use std::borrow::Cow::{self, Borrowed};
 
 pub enum FilePathCheckResult {
     DoesNotExist,
@@ -79,13 +79,13 @@ pub struct RustyHelper {
 impl Highlighter for RustyHelper {
     fn highlight<'l>(&self, line: &'l str, _pos: usize) -> Cow<'l, str> {
         if self.masking {
-            Owned("".repeat(line.width()))
+            Borrowed("")
         } else {
             Borrowed(line)
         }
     }
 
-    fn highlight_char(&self, _line: &str, _pos: usize) -> bool {
+    fn highlight_char(&self, _line: &str, _pos: usize, _kind: CmdKind) -> bool {
         self.masking
     }
 }
@@ -103,5 +103,9 @@ impl Completer for RustyHelper {
     }
 }
 
-impl Hinter for RustyHelper {}
+impl Hinter for RustyHelper {
+    type Hint = String;
+}
+
+impl Validator for RustyHelper {}
 impl Helper for RustyHelper {}
