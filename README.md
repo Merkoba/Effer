@@ -2,96 +2,95 @@
 
 ![](https://i.imgur.com/EpE9eBD.jpg)
 
-## Press space to see more options:
+## Press space to see more options
 ![](https://i.imgur.com/0rpVpDX.jpg)
 ![](https://i.imgur.com/Z0BtMWw.jpg)
 
-## Color theme can be changed:
+## Color theme can be changed
 ![](https://i.imgur.com/8TZPHuT.jpg)
 
-This is a small CLI program to store notes that will be saved to a text file in gibberish hex format.
+Effer is a lightweight CLI encrypted notepad written in Rust. Notes are stored in a single portable binary file (`~/.config/effer/effer.dat` by default) and decrypted only in memory with your password.
 
-To read the notes you need to use the password used to encrypt the file within the program.
+## Features
 
-It can, add, edit, find, move, swap, delete, notes.
+- Add, edit, find, move, swap, delete, and undo edits on notes.
+- Add notes at the end (`a`) or start (`A`), with a shortcut (`Backspace`) to edit the last note and memory of the last edited note.
+- Case-insensitive substring and regex (`re:...`) search, remembering the last filter (`F`).
+- Delete by single number, comma-separated list, range (`1-5`), or regex (`re:...`).
+- Move single notes or ranges to an index or by steps (`up`/`down`).
+- Paginated display (default 10 notes per page, configurable up to 100) with arrow keys, `Home`/`End`, mouse scroll, direct number navigation (`1-9`), or "show all" (`H`).
+- Runs in the terminal's alternate screen so your notes don't linger in terminal scrollback.
+- Screensaver mode (`:`) to quickly hide notes from curious eyes.
+- Non-interactive output flags (`--print`, `--print2`, `--fprint`..`--fprint4`) for piping into tools like `grep`.
+- Import notes from plain text files (replace, append, or prepend), switch between multiple encrypted files (`O`), or remake/reset settings (`R`).
+- File stats view (`T`) and secure destroy (`X`) that overwrites the file with random bytes before deleting it.
+- Tab path autocompletion with `~` and environment variable expansion.
+- Configurable row spacing and RGB color themes (Dark, Light, Purple, individual/all RGB adjustments, invert, undo, or random), plus TOML config import (`--config`).
+- Configurable key derivation (`Interactive`, `Sensitive`, or `Plain`) and in-app password/derivation changes (`P`).
 
-Can add notes at the end or start.
+## Security
 
-It can find using a case insensitive regex.
+Effer uses modern, standard authenticated encryption (format **v4**):
 
-Last find filter remembered.
+- **Key derivation:** `Argon2id` (v0x13) with a fresh 16-byte OS-random salt on every save:
+  - **Interactive (faster):** 64 MiB memory, 2 iterations.
+  - **Sensitive (stronger):** 1 GiB memory, 4 iterations.
+  - **Plain:** No encryption (stores raw UTF-8 text with the file header).
+- **Cipher:** `XChaCha20-Poly1305` with a fresh 24-byte OS-random nonce on every save.
+- **Authenticated header:** Version, derivation mode, salt, and nonce are bound as AEAD associated data (AAD) so tampering or downgrade attempts fail authentication.
+- **Safe writes & portability:** Saves are written atomically via a temporary file with `0600` permissions on Unix, and derived keys are zeroized in memory after use. No extra keyfiles or external databases are created, so a single `.dat` file can be backed up or opened on another machine with the same password.
+- **Legacy compatibility:** Existing v2 and v3 files are still decrypted transparently and automatically upgraded to v4 on the next save.
 
-It can delete using a single number, a list, a range, or a case insensitive regex.
+> **Note:** While Effer uses well-vetted cryptographic primitives (`argon2` and `chacha20poly1305`), the project has not undergone a formal third-party security audit. Use a strong master password and keep regular backups of your encrypted file.
 
-It can move 1 or several items at a time to a new index or by steps (up/down).
+## Installation & Building
 
-The file can be remade (replaced with an empty one).
+### With Cargo
 
-Instead of displaying all notes at once there are pages of 20 notes.
+Requires [Rust](https://www.rust-lang.org/tools/install), `pkg-config`, and `libsodium` (needed for legacy v2/v3 file decryption).
 
-Pages can be changed using arrows, home/end, or numbers.
+```bash
+# Build an optimized release binary
+cargo build --release
 
-Shortcut to edit the last note.
+# Or run a debug build directly
+cargo run
+```
 
-Last edited note number remembered.
+### With Nix Flakes
 
-It goes into an alternative screen to not flood your terminal.
+```bash
+# Build the release package
+nix build
 
-Notes can be swapped.
+# Enter the development shell
+nix develop
+```
 
-The number of displayed notes per page can be configured.
+Helper scripts are also included for convenience (they automatically use `nix develop` if `cargo` is not in `PATH`):
 
-All notes can be shown at once.
+```bash
+./run.sh [args...]   # Debug run (e.g. ./run.sh /tmp/test.dat)
+./test.sh            # Run the test suite (add `-- --skip sensitive` for a fast run)
+./check.sh           # Run clippy (-D warnings) and all tests
+```
 
-Input page number to go to a specific page.
+## CLI Arguments
 
-Sreensaver mode to temporarily hide notes from curious eyes.
+Run `effer --help` (or `cargo run -- --help`) to see all options:
 
-Arguments allow the program to just output note terminal (with the correct password).
-This allows piping output to other programs like grep.
+```bash
+# Open a specific file
+effer /path/to/notes.dat
 
-Can create notes from a given file path (replace, append, or prepend).
+# Print decrypted notes and pipe to grep
+effer --fprint | grep -i something
 
-Can change to other encrypted files within the program.
+# Import notes from a text file or apply a TOML settings file
+effer --source notes_for_testing.txt
+effer --config test_config.toml
+```
 
-Destroy function which overwrites the file several times and exits the program.
+## License
 
-Path autocompletion with Tab.
-
-~ (Home) and environment variables expansion.
-
-Row spacing can be enabled or disabled.
-
-Colors can be configured through RGB. Change individual colors,
-all colors at once, use the dark/light theme or get a random theme.
-
-Settings can be imported with a TOML config file.
-
-Key derivation can be set to 'interactive', 'sensitive', or 'plain'.
-Which means: fast, more secure, or not encrypted.
-
-The password and key derivation can be changed.
-
-# About Security
-
-This is not to be taken as a real security tool. The encryption is relatively weak.
-Somebody that knows what they're doing might be able to decrypt it without much trouble.
-But still it's an upgrade from saving notes in plain text.
-No other files are created for decryption. This means the note files are portable and
-should be able to be opened with the same program on another machine using the same password.
-
-# Installation
-
-Install Rust: https://www.rust-lang.org/tools/install
-
-To check using a debug version:
->cargo run
-
-To build an optimized binary
->cargo build --release
-
-# Arguments
-
-Check --help to find out about arguments that can be used.
-
-If running the program with cargo, use `cargo run -- --help`.
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for details.
