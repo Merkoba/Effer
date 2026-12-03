@@ -1,13 +1,13 @@
 ![](effer.jpg)
 
-![](https://i.imgur.com/EpE9eBD.jpg)
+![](img/1.png)
 
 ## Press space to see more options
-![](https://i.imgur.com/0rpVpDX.jpg)
-![](https://i.imgur.com/Z0BtMWw.jpg)
+![](img/2.png)
+![](img/3.png)
 
 ## Color theme can be changed
-![](https://i.imgur.com/8TZPHuT.jpg)
+![](img/4.png)
 
 Effer is a lightweight CLI encrypted notepad written in Rust. Notes are stored in a single portable binary file (`~/.config/effer/effer.dat` by default) and decrypted only in memory with your password.
 
