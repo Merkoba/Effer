@@ -12,6 +12,7 @@ use crate::{
         g_get_notes_vec_range, g_get_page, g_get_page_size, g_get_path, g_get_prev_notes,
         g_get_row_space, g_set_found, g_set_last_edit, g_set_last_find, g_set_mode, g_set_notes,
         g_set_notes_length, g_set_notes_vec, g_set_page, g_set_page_size, g_set_row_space,
+        g_get_view, g_set_view, g_start_view_loop,
         MAX_PAGE_SIZE, PAGE_SIZE_DIFF,
     },
     input::{ask_bool, ask_string},
@@ -123,8 +124,8 @@ pub fn find_notes(suggest: bool) {
 
     let info = format!("{}{}{} >", get_color(3), filter, get_color(2));
 
-    if filter.len() >= 3 && filter[..3].eq_ignore_ascii_case("re:") {
-        let pattern = format!("(?i){}", filter[3..].trim());
+    if let Some(expr) = regex_filter(&filter) {
+        let pattern = format!("(?i){}", expr);
 
         if let Ok(re) = Regex::new(&pattern) {
             for (i, line) in g_get_notes_vec().iter().enumerate() {
@@ -161,6 +162,19 @@ pub fn find_notes(suggest: bool) {
     g_set_found(found);
     g_set_mode(s!("found"));
     next_found();
+}
+
+// Returns the expression of a regex filter (re:\d+)
+// Or None if the text is not a regex filter
+// Must not slice blindly, the text can be any UTF-8
+pub fn regex_filter(text: &str) -> Option<&str> {
+    let prefix = text.get(..3)?;
+
+    if prefix.eq_ignore_ascii_case("re:") {
+        Some(text[3..].trim())
+    } else {
+        None
+    }
 }
 
 // Swaps 2 notes specified by 2 numbers separated by whitespace (1 10)
@@ -214,8 +228,8 @@ pub fn delete_notes() {
         show_message("< No Messages Were Deleted >")
     }
 
-    if ans.len() >= 3 && ans[..3].eq_ignore_ascii_case("re:") {
-        let pattern = format!("(?i){}", ans[3..].trim());
+    if let Some(expr) = regex_filter(&ans) {
+        let pattern = format!("(?i){}", expr);
 
         if let Ok(re) = Regex::new(&pattern) {
             for (i, line) in g_get_notes_vec().iter().enumerate() {
@@ -297,7 +311,14 @@ pub fn delete_notes() {
 
 // Updates the notes and notes length global variables
 pub fn update_notes_statics(text: String) -> String {
-    let v: Vec<String> = text.lines().map(|s| s!(s)).collect();
+    let mut v: Vec<String> = text.lines().map(|s| s!(s)).collect();
+
+    // The first line is always the header
+    // Make sure it exists even if the file had no content
+    if v.is_empty() {
+        v.push(s!());
+    }
+
     g_set_notes(text);
     g_set_notes_length(v.len().saturating_sub(1));
     g_set_notes_vec(v);
@@ -451,12 +472,36 @@ pub fn refresh_page() {
 // Main renderer function
 // Shows the notes and the menu at the bottom
 // Then waits and reacts for input
-pub fn show_notes(mut page: usize, notes: Vec<(usize, String)>, message: String) {
+// Actions call this to change what is shown
+// Only the first call runs the loop, the rest
+// update the view and return to it, so the
+// stack doesn't grow with every action
+pub fn show_notes(page: usize, notes: Vec<(usize, String)>, message: String) {
+    g_set_view(page, notes, message, false);
+    run_view_loop();
+}
+
+// Shows a message that can't be replaced
+// by other views until it has been displayed
+pub fn show_error(message: &str) {
+    g_set_view(0, vec![], s!(message), true);
+    run_view_loop();
+}
+
+// Renders the current view and waits for input, forever
+// Does nothing if the loop is already running
+fn run_view_loop() {
+    if !g_start_view_loop() {
+        return;
+    }
+
     loop {
+        let (page, notes, message) = g_get_view();
+
         // Clear the screen and sets colors
         println!("{}{}{}", get_color(1), get_color(2), termion::clear::All);
 
-        page = check_page_number(page, true);
+        let page = check_page_number(page, true);
 
         if page > 0 {
             g_set_mode(s!("notes"));
@@ -861,6 +906,21 @@ mod tests {
 
         let padded = format_note(&(1, s!("Hello")), false, 3, true);
         assert_eq!(padded, "(1)   Hello");
+    }
+
+    #[test]
+    fn regex_filter_handles_any_utf8() {
+        assert_eq!(regex_filter("re:\\d+"), Some("\\d+"));
+        assert_eq!(regex_filter("RE: abc "), Some("abc"));
+        assert_eq!(regex_filter("re:"), Some(""));
+        assert_eq!(regex_filter("re"), None);
+        assert_eq!(regex_filter("hello"), None);
+
+        // Byte 3 is inside a multi-byte character here
+        assert_eq!(regex_filter("qué"), None);
+        assert_eq!(regex_filter("abé"), None);
+        assert_eq!(regex_filter("ññ"), None);
+        assert_eq!(regex_filter("😎"), None);
     }
 
     #[test]

@@ -10,7 +10,7 @@ use crate::{
     },
     input::{ask_bool, ask_string},
     menu::create_menus,
-    notes::{get_notes, goto_first_page, goto_last_page, update_notes_statics},
+    notes::{get_notes, goto_first_page, goto_last_page, show_error, update_notes_statics},
     other::{exit, exit_error, reset_state, show_message},
     p, s,
     settings::reset_settings,
@@ -285,7 +285,7 @@ pub fn do_file_write(encrypted: Vec<u8>) -> bool {
         Ok(_) => true,
         Err(_) => {
             if g_get_started() {
-                show_message("< Can't Write To File >");
+                show_error("< Can't Write To File >");
                 false
             } else {
                 e!("Unable to write text to file.");
@@ -600,8 +600,13 @@ pub fn update_file(text: String) {
     let encrypted = match try_encrypt_text(&text) {
         Ok(bytes) if !bytes.is_empty() => bytes,
         _ => {
-            show_message("< Error Encrypting File >");
-            return;
+            if g_get_started() {
+                show_error("< Error Encrypting File >");
+                return;
+            } else {
+                e!("Unable to encrypt the file.");
+                exit_error();
+            }
         }
     };
 

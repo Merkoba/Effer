@@ -14,7 +14,7 @@
       {
         packages.default = pkgs.rustPlatform.buildRustPackage {
           pname = "effer";
-          version = "6.0.0";
+          version = "6.0.1";
 
           src = ./.;
 

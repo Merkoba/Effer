@@ -48,6 +48,12 @@ static FOUND_LENGTH: AtomicUsize = AtomicUsize::new(0);
 static DERIVATION: AtomicUsize = AtomicUsize::new(0);
 static STARTED: AtomicBool = AtomicBool::new(false);
 static ALTSCREEN: AtomicBool = AtomicBool::new(false);
+static VIEW_LOOP: AtomicBool = AtomicBool::new(false);
+static VIEW_LOCKED: AtomicBool = AtomicBool::new(false);
+
+// What the main loop renders: page (0 = custom), custom notes, message
+type View = (usize, Vec<(usize, String)>, String);
+static VIEW: Mutex<View> = Mutex::new((1, Vec::new(), String::new()));
 
 // Settings Provided As Arguments
 static ARG_PAGE_SIZE: Mutex<String> = Mutex::new(String::new());
@@ -275,6 +281,30 @@ pub fn g_get_notes_vec_range(a: usize, b: usize) -> Vec<String> {
 // Sets the note _vec global value
 pub fn g_set_notes_vec(v: Vec<String>) {
     *NOTES_VEC.lock().unwrap() = v;
+}
+
+// Sets what the main loop renders next
+// A locked view can't be replaced until it has been rendered once
+// This keeps error messages from being overwritten by the same action
+pub fn g_set_view(page: usize, notes: Vec<(usize, String)>, message: String, lock: bool) {
+    if VIEW_LOCKED.load(Ordering::SeqCst) {
+        return;
+    }
+
+    *VIEW.lock().unwrap() = (page, notes, message);
+    VIEW_LOCKED.store(lock, Ordering::SeqCst);
+}
+
+// Returns what the main loop should render and releases the lock
+pub fn g_get_view() -> (usize, Vec<(usize, String)>, String) {
+    VIEW_LOCKED.store(false, Ordering::SeqCst);
+    VIEW.lock().unwrap().clone()
+}
+
+// Marks the main loop as running
+// Returns false if it was already running
+pub fn g_start_view_loop() -> bool {
+    !VIEW_LOOP.swap(true, Ordering::SeqCst)
 }
 
 // MUTEX TUPLE

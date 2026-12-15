@@ -101,7 +101,12 @@ pub fn menu_input() -> (MenuAnswer, usize) {
             Ok(eve) => eve,
             Err(_) => return (MenuAnswer::Nothing, 0),
         },
-        None => return (MenuAnswer::Nothing, 0),
+        // Input is closed, nothing else can arrive
+        None => {
+            write!(stdout, "{}", termion::cursor::Show).unwrap();
+            stdout.flush().unwrap();
+            return (MenuAnswer::Exit, 0);
+        }
     };
 
     let ans = match event {
